@@ -6,7 +6,10 @@ ESP32-S3 + NS4168 audio)**. Not tested on the M5Stack ATV or other variants.
 
 Code changes were developed with AI assistance (**Claude Sonnet 4.6** by Anthropic).
 
-## Download
+## Source & Download
+
+Full source code: **[`cardputer` branch](https://github.com/copykatze/Mini-CW/tree/cardputer)**
+(NVS-based, all fixes applied, single squash commit)
 
 Pre-built binaries are available in [Releases](https://github.com/copykatze/Mini-CW/releases/tag/v1.1-cardputer):
 
