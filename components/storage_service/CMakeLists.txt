@@ -5,8 +5,8 @@ idf_component_register(
         cw_trainer_service
         keyer_service
     PRIV_REQUIRES
-        esp_partition
-        fatfs
         log
-        wear_levelling
+        nvs_flash
+    EMBED_TXTFILES
+        "qsocalls.csv"
 )

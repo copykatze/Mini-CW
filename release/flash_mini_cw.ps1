@@ -2,13 +2,18 @@ param(
     [string]$Port = "COM11",
     [int]$Baud = 460800,
     [string]$BinPath = "",
+    [switch]$M5Launcher,
     [switch]$DryRun
 )
 
 $ErrorActionPreference = "Stop"
 
 if ([string]::IsNullOrWhiteSpace($BinPath)) {
-    $BinPath = Join-Path $PSScriptRoot "MiniCW_V1_1.bin"
+    if ($M5Launcher) {
+        $BinPath = Join-Path $PSScriptRoot "MiniCW_V1_1_M5Launcher.bin"
+    } else {
+        $BinPath = Join-Path $PSScriptRoot "MiniCW_V1_1.bin"
+    }
 }
 
 if (-not (Test-Path -LiteralPath $BinPath -PathType Leaf)) {
@@ -42,6 +47,14 @@ if (-not $Python) {
     throw "Python not found. Run ESP-IDF export.ps1 first or install Python with esptool."
 }
 
+if ($M5Launcher) {
+    $FlashOffset = "0x10000"
+    $FlashMode = "M5 Launcher (app only, partition table preserved)"
+} else {
+    $FlashOffset = "0x0"
+    $FlashMode = "Standalone (full image incl. bootloader + partition table)"
+}
+
 $EsptoolArgs = @(
     "-m", "esptool",
     "--chip", "esp32s3",
@@ -53,10 +66,10 @@ $EsptoolArgs = @(
     "--flash_mode", "dio",
     "--flash_size", "8MB",
     "--flash_freq", "80m",
-    "0x0", $ResolvedBin.Path
+    $FlashOffset, $ResolvedBin.Path
 )
 
-Write-Host "Flashing Mini-CW V1.1 merged image"
+Write-Host "Flashing Mini-CW V1.1 — $FlashMode"
 Write-Host "Port: $Port"
 Write-Host "Baud: $Baud"
 Write-Host "Image: $($ResolvedBin.Path)"

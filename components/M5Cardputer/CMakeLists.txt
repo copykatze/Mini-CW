@@ -13,5 +13,5 @@ idf_component_register(
         "src/utility/Adafruit_TCA8418"
     REQUIRES
         M5Unified
-        board_cardputer_adv
+        board_cardputer
 )

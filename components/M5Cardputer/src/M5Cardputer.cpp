@@ -20,7 +20,13 @@ void M5_CARDPUTER::beginDisplayOnly(bool enableKeyboard)
     Display.setRotation(1);
 
     if (enableKeyboard) {
-        Keyboard.beginCardputerADV();
+        // M5GFX probes GPIO8/9 during Display.begin() to detect the board.
+        // ADV has GPIO8/9 pulled HIGH by the ES8311 codec; original does not.
+        if (Display.getBoard() == lgfx::board_t::board_M5CardputerADV) {
+            Keyboard.beginCardputerADV();
+        } else {
+            Keyboard.beginCardputer();
+        }
     }
 }
 

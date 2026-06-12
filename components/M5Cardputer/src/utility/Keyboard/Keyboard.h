@@ -115,6 +115,7 @@ public:
 
     void begin();
     void beginCardputerADV();
+    void beginCardputer();
     void begin(std::unique_ptr<KeyboardReader> reader);
     uint8_t getKey(Point2D_t keyCoor);
 

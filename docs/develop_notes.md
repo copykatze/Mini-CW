@@ -208,7 +208,9 @@ without changing UI or trainer ownership.
 
 ## Hardware Notes
 
-Audio hardware path from the Cardputer ADV work:
+### Cardputer ADV (ATV)
+
+Audio hardware path:
 
 ```text
 Codec: ES8311 through esp_codec_dev
@@ -216,15 +218,49 @@ Format: 48000 Hz, mono, 16-bit PCM
 I2C: SDA GPIO8, SCL GPIO9
 I2S speaker TX: BCLK GPIO41, WS/LRCK GPIO43, DOUT GPIO42
 MCLK: disabled, GPIO_NUM_NC, use_mclk=false
+Board component: board_cardputer_adv
 ```
 
 Adapter pins:
 
 ```text
-KeyIn:  G13-Tip, G15-Ring
-KeyOut: G3-Tip, G6-Ring
+KeyIn:  G13-Tip (dit), G15-Ring (dah)
+KeyOut: G3-Tip, G6-Ring (active-low open-drain)
 Debug:  G4-TX, G5-RX
+RTC:    I2C on G8/G9 (shared with ES8311)
 ```
+
+### Original Cardputer
+
+Audio hardware path:
+
+```text
+Speaker: NS4168 I2S DAC — no I2C codec, direct I2S write
+Format: 48000 Hz, mono, 16-bit PCM
+I2S speaker TX: BCLK GPIO41, WS/LRCK GPIO43, DOUT GPIO42
+Volume: software gain applied per sample in board_audio_write()
+Board component: board_cardputer
+```
+
+Adapter pins:
+
+```text
+PaddleIn: G1-Tip (dit), G2-Ring (dah), GND  — Port.A connector (GPIO1/GPIO2)
+KeyOut:   not available — GPIO3/GPIO6 are IOMatrix keyboard matrix inputs
+Debug:    G4-TX, G5-RX (usable, not keyboard matrix pins)
+RTC:      not available when paddle uses G1/G2 (Port.A occupied)
+```
+
+Keyboard matrix pin mapping on original Cardputer (IOMatrix reader):
+
+```text
+Output (row select): GPIO8, GPIO9, GPIO11
+Input  (col read):   GPIO3, GPIO4, GPIO5, GPIO6, GPIO7, GPIO13, GPIO15
+```
+
+GPIO1 and GPIO2 are Port.A pins and are NOT part of the keyboard matrix,
+so the paddle and keyboard operate on completely independent GPIO sets and
+can be used simultaneously in all modes.
 
 ## Build
 

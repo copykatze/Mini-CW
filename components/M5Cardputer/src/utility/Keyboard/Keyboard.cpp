@@ -37,6 +37,13 @@ void Keyboard_Class::beginCardputerADV()
     _keyboard_reader->begin();
 }
 
+void Keyboard_Class::beginCardputer()
+{
+    _keyboard_reader.reset();
+    _keyboard_reader = std::make_unique<IOMatrixKeyboardReader>();
+    _keyboard_reader->begin();
+}
+
 void Keyboard_Class::begin(std::unique_ptr<KeyboardReader> reader)
 {
     _keyboard_reader = std::move(reader);

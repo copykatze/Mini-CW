@@ -4,7 +4,7 @@ idf_component_register(
         "audio_output_port.c"
     INCLUDE_DIRS "include"
     PRIV_REQUIRES
-        board_cardputer_adv
+        board_cardputer
         freertos
         log
 )

@@ -32,10 +32,14 @@ static const char *TAG = "keyer_service";
 #define KEYER_KEY_IN_MODE_COUNT 4
 #define KEYER_KEY_OUT_MODE_COUNT 5
 #define KEYER_PADDLE_MODE_COUNT 3
-#define KEYER_GPIO_TIP GPIO_NUM_13
-#define KEYER_GPIO_RING GPIO_NUM_15
-#define KEYER_GPIO_OUT_TIP GPIO_NUM_3
-#define KEYER_GPIO_OUT_RING GPIO_NUM_6
+// Original Cardputer: paddle on Port.A connector (G1/G2).
+// GPIO13/GPIO15 are IOMatrix keyboard inputs on the original Cardputer and
+// cannot be used for the paddle. GPIO3/GPIO6 are also keyboard inputs, so
+// KeyOut is not available and defaults to KEYER_KEY_OUT_OFF.
+#define KEYER_GPIO_TIP GPIO_NUM_1
+#define KEYER_GPIO_RING GPIO_NUM_2
+#define KEYER_GPIO_OUT_TIP GPIO_NUM_NC
+#define KEYER_GPIO_OUT_RING GPIO_NUM_NC
 #define KEYER_GPIO_ACTIVE_LEVEL 0
 #define KEYER_GPIO_INACTIVE_LEVEL 1
 #define KEYER_EVENT_RING_CAP 16U
@@ -76,7 +80,7 @@ static uint8_t s_event_head;
 static uint8_t s_event_tail;
 static uint8_t s_event_count;
 static keyer_key_in_mode_t s_key_in_mode = KEYER_KEY_IN_PADDLE;
-static keyer_key_out_mode_t s_key_out_mode = KEYER_KEY_OUT_PADDLE;
+static keyer_key_out_mode_t s_key_out_mode = KEYER_KEY_OUT_OFF;
 static keyer_paddle_mode_t s_paddle_mode = KEYER_PADDLE_IAMBIC_A;
 static uint8_t s_key_in_wpm = KEYER_DEFAULT_TX_WPM;
 static uint8_t s_sk_wpm_current = KEYER_DEFAULT_TX_WPM;
@@ -138,12 +142,13 @@ static bool s_op_candidate_overflow;
 static char s_op_rolling[KEYER_OP_ROLLING_LEN + 1U];
 
 static keyer_config_t s_config = {
-    .key_out_mode = KEYER_KEY_OUT_PADDLE,
+    .key_out_mode = KEYER_KEY_OUT_OFF,
     .paddle_mode = KEYER_PADDLE_IAMBIC_A,
     .sk_wpm = KEYER_DEFAULT_TX_WPM,
     .tx_delay_s = 0U,
     .tune_timeout_s = 10U,
     .repeat_interval_s = 6U,
+    .char_gap_mult = 3U,
     .mycall = "AG6AQ",
     .message = {
         "CQ POTA",
@@ -494,7 +499,7 @@ static bool keyer_op_feed_rolling_char(char ch)
 
 static void keyer_set_gpio_level_if_ready(gpio_num_t gpio, bool active)
 {
-    if (!s_key_out_gpio_ready) {
+    if (!s_key_out_gpio_ready || gpio == GPIO_NUM_NC) {
         return;
     }
 
@@ -911,13 +916,26 @@ static void keyer_configure_gpio(void)
     }
 
     s_gpio_ready = true;
-    ESP_LOGI(TAG, "paddle GPIO ready: tip=G13 ring=G15 active=low pullups=enabled");
+    ESP_LOGI(TAG, "paddle GPIO ready: tip=G%d ring=G%d active=low pullups=enabled",
+             KEYER_GPIO_TIP, KEYER_GPIO_RING);
 }
 
 static void keyer_configure_key_out_gpio(void)
 {
+    if (KEYER_GPIO_OUT_TIP == GPIO_NUM_NC && KEYER_GPIO_OUT_RING == GPIO_NUM_NC) {
+        s_key_out_gpio_ready = false;
+        ESP_LOGI(TAG, "keyOut GPIO not configured: no pins available (NC)");
+        return;
+    }
+
+    uint64_t mask = 0;
+    int tip_pin  = (int)KEYER_GPIO_OUT_TIP;
+    int ring_pin = (int)KEYER_GPIO_OUT_RING;
+    if (tip_pin >= 0)  mask |= (1ULL << tip_pin);
+    if (ring_pin >= 0) mask |= (1ULL << ring_pin);
+
     gpio_config_t config = {
-        .pin_bit_mask = (1ULL << KEYER_GPIO_OUT_TIP) | (1ULL << KEYER_GPIO_OUT_RING),
+        .pin_bit_mask = mask,
         .mode = GPIO_MODE_OUTPUT_OD,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -933,7 +951,8 @@ static void keyer_configure_key_out_gpio(void)
 
     s_key_out_gpio_ready = true;
     keyer_apply_key_out_idle();
-    ESP_LOGI(TAG, "keyOut GPIO ready: tip=G3 ring=G6 active=low open-drain");
+    ESP_LOGI(TAG, "keyOut GPIO ready: tip=G%d ring=G%d active=low open-drain",
+             KEYER_GPIO_OUT_TIP, KEYER_GPIO_OUT_RING);
 }
 
 static void keyer_start_paddle_element(keyer_element_t element)
@@ -999,8 +1018,9 @@ static void keyer_emit_decoder_result(keyer_decoder_result_t result)
         break;
     case KEYER_DECODER_RESULT_INVALID:
         ESP_LOGW(TAG, "invalid Morse pattern ignored");
-        s_decoder_char_finalized = false;
-        s_decoder_space_emitted = true;
+        keyer_push_event(KEYER_EVENT_CHAR_COMPLETE, '~', 0U);
+        s_decoder_char_finalized = true;
+        s_decoder_space_emitted = false;
         break;
     case KEYER_DECODER_RESULT_NONE:
     default:
@@ -1018,7 +1038,8 @@ static void keyer_update_decode_gaps(TickType_t now, uint16_t unit_ms)
     }
 
     if (keyer_decoder_has_pending(&s_paddle_decoder)) {
-        char_due = s_decoder_last_element_end_tick + keyer_ms_to_delay_ticks(3U * unit_ms);
+        char_due = s_decoder_last_element_end_tick +
+                   keyer_ms_to_delay_ticks((uint32_t)s_config.char_gap_mult * unit_ms);
         if (!keyer_tick_reached(now, char_due)) {
             return;
         }
@@ -1059,12 +1080,7 @@ static void keyer_update_iambic_memory(bool dit_pressed,
         s_dah_memory = true;
     }
 
-    /*
-     * The UI labels for Iambic A/B were observed to be swapped.
-     * Keep the stored enum values and display labels stable, but apply the
-     * squeeze-release extra-element behavior to the opposite selection.
-     */
-    if (s_paddle_mode == KEYER_PADDLE_IAMBIC_A && !both_pressed && !dit_pressed &&
+    if (s_paddle_mode == KEYER_PADDLE_IAMBIC_B && !both_pressed && !dit_pressed &&
         !dah_pressed && s_squeeze_latched &&
         !s_mode_b_extra_pending &&
         !keyer_tick_reached(now, s_paddle_element_end_tick)) {
@@ -1704,6 +1720,18 @@ void keyer_service_set_repeat_interval_s(uint8_t interval_s)
     s_config.repeat_interval_s =
         keyer_clamp_u8(interval_s, KEYER_REPEAT_MIN_S, KEYER_REPEAT_MAX_S);
     ESP_LOGI(TAG, "repeat interval: %u s", (unsigned)s_config.repeat_interval_s);
+}
+
+uint8_t keyer_service_get_char_gap_mult(void)
+{
+    return s_config.char_gap_mult;
+}
+
+void keyer_service_set_char_gap_mult(uint8_t mult)
+{
+    s_config.char_gap_mult =
+        keyer_clamp_u8(mult, KEYER_CHAR_GAP_MIN, KEYER_CHAR_GAP_MAX);
+    ESP_LOGI(TAG, "char gap mult: %u", (unsigned)s_config.char_gap_mult);
 }
 
 const char *keyer_service_get_message(uint8_t index)
