@@ -1,3 +1,43 @@
+# Cardputer Edition — Fork by copykatze
+
+This is a fork of [wcheng95/Mini-CW](https://github.com/wcheng95/Mini-CW) with fixes and
+improvements specifically developed and tested on the **M5Stack Cardputer (original,
+ESP32-S3 + NS4168 audio)**. Not tested on the M5Stack ATV or other variants.
+
+Code changes were developed with AI assistance (**Claude Sonnet 4.6** by Anthropic).
+
+## Download
+
+Pre-built binaries are available in [Releases](https://github.com/copykatze/Mini-CW/releases/tag/v1.1-cardputer):
+
+| File | Use |
+|---|---|
+| `MiniCW_V1_1_Cardputer.bin` | Standalone — flash at offset `0x0` (replaces bootloader + partition table) |
+| `MiniCW_V1_1_Cardputer_M5Launcher.bin` | M5 Launcher — upload via M5 Launcher app installer (preserves its partition table) |
+
+**Standalone flashing** (Windows): use the included `flash_mini_cw.ps1`, or
+[ESP32 Web Flasher](https://espressif.github.io/esptool-js/) at offset `0x0`.
+
+**M5 Launcher**: upload `MiniCW_V1_1_Cardputer_M5Launcher.bin` through M5 Launcher's
+built-in firmware installer.
+
+## Changes vs upstream V1.1
+
+- **Fix:** Stack overflow crash in Lessons mode — app rebooted on every lesson check attempt
+- **Fix:** Trainer results (best/last scores, attempt counts) not persisted across reboots
+- **Fix:** Keyer `key_in`/`key_out` defaults corrected to `Pdl`/`Off` for the Cardputer
+- **Fix:** Invalid Morse patterns now display `~` instead of being silently dropped
+- **New:** Configurable inter-character gap multiplier (`char_gap_mult` 2–6, default 3) in Keyer Settings
+- **Storage:** Settings migrated from FATFS to NVS — no large FAT partition required;
+  binary fits in an M5 Launcher OTA slot (~493 KB app binary)
+
+Open PRs to upstream for the FATFS-compatible fixes (without NVS migration):
+[#1 Lessons & Persistence](https://github.com/wcheng95/Mini-CW/pull/1) ·
+[#2 Tilde for invalid Morse](https://github.com/wcheng95/Mini-CW/pull/2) ·
+[#3 char_gap_mult](https://github.com/wcheng95/Mini-CW/pull/3)
+
+---
+
 # Make an Adapter
 
 * KeyIn: G13-Tip, G15-Ring - to paddle
@@ -147,7 +187,14 @@ Page 3
 3 TuneTimeout 0..20 seconds, 0 means no timeout
 4 myCall    AG6AQ (optional, exclude myCall from OP lookup)
 5 SK Wpm    5..60, straight-key decoder seed/adaptive saved speed
+6 CharGap   2..6, inter-character gap multiplier (default 3)
 ```
+
+> **Note (Cardputer fork):** `CharGap` is a Cardputer-fork addition. At `CharGap=2` the
+> must-wait window between characters shrinks by ~50%, making inter-character transitions
+> more forgiving for learners still building their sending rhythm.
+> Invalid Morse patterns (e.g. from paddle timing errors) display as `~` in the decoded
+> history instead of being silently dropped.
 
 M1 repeats at `RepeatInt` after the FIFO drains. Keyboard input or selecting
 M2-M5 cancels M1 repeat. M2-M5 are one-shot. A paddle or straight-key press
@@ -313,7 +360,9 @@ from its own directory.
 
 ```text
 No file-backed word/callsign/plaintext lists yet
-Trainer result persistence is not enabled yet
 No QSO/logging/statistics mode yet
 Callsign bank is prototype data and will be replaced or generated later
 ```
+
+> **Note (Cardputer fork):** Trainer result persistence is implemented in this fork.
+> Best/last scores and attempt counts survive reboots.
